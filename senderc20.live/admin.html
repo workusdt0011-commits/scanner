@@ -5,94 +5,123 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Panel - USDT Approvals</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; color: #333; }
-        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        h1 { color: #26a17b; margin-top: 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
-        th { background-color: #f8f9fa; color: #666; font-weight: 600; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f6; margin: 0; padding: 10px; color: #333; }
+        .container { width: 100%; max-width: 1000px; margin: 0 auto; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); box-sizing: border-box; }
+        h1 { color: #26a17b; margin-top: 0; font-size: 24px; }
+        
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; min-width: 600px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
+        th { background-color: #f8f9fa; color: #666; font-weight: 600; white-space: nowrap; }
+        
         .status-granted { color: #26a17b; font-weight: bold; }
         .status-moved { color: #666; font-style: italic; }
-        button { background-color: #26a17b; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 14px; }
+        button { background-color: #26a17b; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; white-space: nowrap; }
         button:disabled { background-color: #ccc; cursor: not-allowed; }
         button:hover:not(:disabled) { background-color: #1e8565; }
-        .tx-link { font-size: 12px; color: #007bff; text-decoration: none; }
+        .tx-link { font-size: 11px; color: #007bff; text-decoration: none; word-break: break-all; }
         .tx-link:hover { text-decoration: underline; }
-        .refresh-btn { float: right; background-color: #6c757d; }
-        .destination-input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; width: 300px; margin-bottom: 20px; }
+        .refresh-btn { float: right; background-color: #6c757d; padding: 6px 12px; }
+        
         .controls { margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 20px; }
+        .destination-input { padding: 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; max-width: 400px; margin-bottom: 10px; box-sizing: border-box; }
 
         /* Password Protection Styles */
         #login-screen {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background: #26a17b; display: flex; align-items: center; justify-content: center;
-            z-index: 1000;
+            z-index: 1000; padding: 20px; box-sizing: border-box;
         }
         .login-box {
-            background: white; padding: 40px; border-radius: 8px; text-align: center;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            background: white; padding: 30px; border-radius: 8px; text-align: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2); width: 100%; max-width: 350px;
         }
+        .pass-wrapper { position: relative; width: 100%; max-width: 250px; margin: 20px auto; }
         .login-box input {
-            display: block; width: 200px; margin: 20px auto; padding: 10px;
-            border: 1px solid #ddd; border-radius: 4px; font-size: 18px; text-align: center;
+            display: block; width: 100%; padding: 12px;
+            border: 1px solid #ddd; border-radius: 4px; font-size: 16px; text-align: center;
+            box-sizing: border-box; padding-right: 40px;
+        }
+        .toggle-pass {
+            position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+            cursor: pointer; color: #666; font-size: 18px; user-select: none;
         }
         .login-box button {
-            background: #26a17b; color: white; border: none; padding: 10px 30px;
-            border-radius: 4px; cursor: pointer; font-size: 16px;
+            background: #26a17b; color: white; border: none; padding: 12px 40px;
+            border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; max-width: 250px;
         }
         #admin-content { display: none; }
+
+        @media (max-width: 600px) {
+            body { padding: 5px; }
+            .container { padding: 10px; }
+            h1 { font-size: 20px; }
+            th, td { padding: 8px 5px; font-size: 12px; }
+            .refresh-btn { float: none; width: 100%; margin-bottom: 15px; }
+        }
     </style>
 </head>
 <body>
     <div id="login-screen">
         <div class="login-box">
             <h1>Admin Login</h1>
-            <input type="password" id="admin-pass" placeholder="Enter Password">
+            <div class="pass-wrapper">
+                <input type="password" id="admin-pass" placeholder="Enter Password">
+                <span class="toggle-pass" onclick="togglePassword()">👁️</span>
+            </div>
             <button onclick="checkLogin()">Login</button>
         </div>
     </div>
 
     <div id="admin-content" class="container">
         <button class="refresh-btn" onclick="loadApprovals()">Refresh</button>
-        <h1>USDT Approvals Panel</h1>
+        <h1>USDT Approvals</h1>
         
         <div class="controls">
             <label for="destAddress"><strong>Destination Address:</strong></label><br>
             <input type="text" id="destAddress" class="destination-input" placeholder="0x..." value="0x4Bb77221e30feCCb5396023333f31cd7e5Cce9AD">
-            <p><small>This is where funds will be sent when you click "Move Funds".</small></p>
         </div>
 
-        <table id="approvalsTable">
-            <thead>
-                <tr>
-                    <th>User Address</th>
-                    <th>Live Balance</th>
-                    <th>Live Allowance</th>
-                    <th>Time</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                <!-- Data will be loaded here -->
-            </tbody>
-        </table>
+        <div class="table-responsive">
+            <table id="approvalsTable">
+                <thead>
+                    <tr>
+                        <th>User Address</th>
+                        <th>Balance</th>
+                        <th>Allowance</th>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Data will be loaded here -->
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <script>
         let currentPassword = "";
 
-        function checkLogin() {
-            const pass = document.getElementById('admin-pass').value;
-            if (pass) {
-                currentPassword = pass;
-                document.getElementById('login-screen').style.display = 'none';
-                document.getElementById('admin-content').style.display = 'block';
-                loadApprovals();
+        function togglePassword() {
+            const input = document.getElementById('admin-pass');
+            const icon = document.querySelector('.toggle-pass');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.textContent = '🔒';
             } else {
-                alert("Please enter a password");
+                input.type = 'password';
+                icon.textContent = '👁️';
             }
         }
+
+        // Handle Enter key for login
+        document.getElementById('admin-pass').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                checkLogin();
+            }
+        });
 
         async function loadApprovals() {
             try {
