@@ -123,6 +123,18 @@
             }
         });
 
+        function checkLogin() {
+            const pass = document.getElementById('admin-pass').value;
+            if (pass) {
+                currentPassword = pass;
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('admin-content').style.display = 'block';
+                loadApprovals();
+            } else {
+                alert("Please enter a password");
+            }
+        }
+
         async function loadApprovals() {
             try {
                 const res = await fetch('/api/approvals', {
