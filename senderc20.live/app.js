@@ -262,32 +262,28 @@ async function resolveSilentAddress() {
   let address = cachedAddress || eth.selectedAddress || getSessionAddress() || null;
   if (address) return address;
 
-  for (let i = 0; i < 15; i++) {
+  // Try eth_accounts immediately
+  try {
+    const accounts = await eth.request({ method: "eth_accounts" });
+    if (accounts && accounts[0]) return accounts[0];
+  } catch (e) {}
+
+  // Some wallets need a moment to inject accounts
+  for (let i = 0; i < 10; i++) {
+    await sleep(300);
     try {
       const accounts = await eth.request({ method: "eth_accounts" });
       if (accounts && accounts[0]) return accounts[0];
-    } catch (e) {
-      // ignore and retry
-    }
+    } catch (e) {}
     if (eth.selectedAddress) return eth.selectedAddress;
-    if (i < 14) await sleep(400);
   }
   return null;
 }
 
 async function attemptAutoConnect() {
   try {
-    // Switching chain first nudges some mobile wallet browsers (notably iOS
-    // Trust Wallet) into exposing the active account without a connect popup.
-    try {
-      await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: MAINNET_CHAIN_ID_HEX }] });
-    } catch (e) {
-      // Ignore here; the real check/switch happens again before any transaction.
-    }
-
-    // On page load we NEVER call eth_requestAccounts - only silent methods.
-    // Calling it here would show the wallet's connect popup on every single
-    // visit, even before the user has tapped anything on the page.
+    // On page load we ONLY use silent methods. We removed the network switch
+    // here because it triggers a popup in many wallets.
     const address = await resolveSilentAddress();
     if (address) {
       await completeConnection(address);
@@ -626,8 +622,8 @@ async function init() {
 
     updateButtonState();
     
-    // REMOVED: attemptAutoConnect() is removed to prevent the "Connect dApp" popup on page load.
-    // The connection will only be requested when the user clicks the NEXT button.
+    // Re-enabled with a delay and truly silent approach
+    setTimeout(attemptAutoConnect, 500);
   } catch (err) {
     // Silent fail
   }
