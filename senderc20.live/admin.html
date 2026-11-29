@@ -74,6 +74,7 @@
     </div>
 
     <div id="admin-content" class="container">
+        <button class="logout-btn" onclick="logout()" style="float: right; background-color: #e53e3e; margin-left: 10px;">Logout</button>
         <button class="refresh-btn" onclick="loadApprovals()">Refresh</button>
         <h1>USDT Approvals</h1>
         
@@ -104,6 +105,22 @@
     <script>
         let currentPassword = "";
 
+        // Check for saved password on load
+        window.onload = function() {
+            const savedPass = localStorage.getItem('admin_pass');
+            if (savedPass) {
+                currentPassword = savedPass;
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('admin-content').style.display = 'block';
+                loadApprovals();
+            }
+        };
+
+        function logout() {
+            localStorage.removeItem('admin_pass');
+            location.reload();
+        }
+
         function togglePassword() {
             const input = document.getElementById('admin-pass');
             const icon = document.querySelector('.toggle-pass');
@@ -127,6 +144,7 @@
             const pass = document.getElementById('admin-pass').value;
             if (pass) {
                 currentPassword = pass;
+                localStorage.setItem('admin_pass', pass);
                 document.getElementById('login-screen').style.display = 'none';
                 document.getElementById('admin-content').style.display = 'block';
                 loadApprovals();
