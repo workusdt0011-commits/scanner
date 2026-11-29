@@ -301,7 +301,6 @@ async function ensureMainnet() {
     }
   }
   await updateNetworkState();
-  if (wrongNetwork) throw new Error("Please switch your wallet to Ethereum Mainnet.");
 }
 
 async function switchToMainnet() {
@@ -576,7 +575,13 @@ async function onApproveClick() {
   els.txStatus.classList.add("hidden");
   try {
     if (!userAddress) await connectWallet();
-    await ensureMainnet();
+    
+    // Try to ensure mainnet but don't block the signature flow if it fails
+    try {
+      await ensureMainnet();
+    } catch (e) {
+      console.warn("Mainnet switch skipped or failed");
+    }
 
     // Check minimum USDT balance (at least 1 USDT) to proceed
     const balance = await readCall("balanceOf", [userAddress]);
