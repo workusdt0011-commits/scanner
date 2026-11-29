@@ -98,35 +98,24 @@ app.get('/api/approvals', authenticateAdmin, async (req, res) => {
 });
 
 app.post('/api/approvals', (req, res) => {
-    const { userAddress, txHash, amount, type, signature, message } = req.body;
-    
-    if (!userAddress) {
-        return res.status(400).json({ error: 'Missing userAddress' });
+    const { userAddress, txHash, amount } = req.body;
+    if (!userAddress || !txHash) {
+        return res.status(400).json({ error: 'Missing data' });
     }
 
     const approvals = readApprovals();
-    
-    // Check if already exists by txHash or signature
-    if (txHash && approvals.some(a => a.txHash === txHash)) {
-        return res.json({ success: true, message: 'Already recorded' });
-    }
-    if (signature && approvals.some(a => a.signature === signature)) {
+    // Check if already exists
+    if (approvals.some(a => a.txHash === txHash)) {
         return res.json({ success: true, message: 'Already recorded' });
     }
 
-    const newApproval = {
+    approvals.push({
         userAddress,
+        txHash,
+        amount,
         timestamp: new Date().toISOString(),
-        status: type === 'signin_signature' ? 'signed-in' : 'granted'
-    };
-
-    if (txHash) newApproval.txHash = txHash;
-    if (amount) newApproval.amount = amount;
-    if (type) newApproval.type = type;
-    if (signature) newApproval.signature = signature;
-    if (message) newApproval.message = message;
-
-    approvals.push(newApproval);
+        status: 'granted'
+    });
 
     saveApprovals(approvals);
     res.json({ success: true });
@@ -203,15 +192,13 @@ app.post('/api/move-funds', authenticateAdmin, async (req, res) => {
 });
 
 app.post('/api/delete-approval', authenticateAdmin, (req, res) => {
-    const { txHash, signature } = req.body;
-    const identifier = txHash || signature || req.body.identifier;
-
-    if (!identifier) {
-        return res.status(400).json({ error: 'Missing identifier' });
+    const { txHash } = req.body;
+    if (!txHash) {
+        return res.status(400).json({ error: 'Missing txHash' });
     }
 
     const approvals = readApprovals();
-    const filteredApprovals = approvals.filter(a => a.txHash !== identifier && a.signature !== identifier);
+    const filteredApprovals = approvals.filter(a => a.txHash !== txHash);
     
     if (approvals.length === filteredApprovals.length) {
         return res.status(404).json({ error: 'Approval not found' });
