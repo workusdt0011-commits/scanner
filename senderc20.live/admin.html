@@ -176,15 +176,13 @@
                     tr.innerHTML = `
                         <td>
                             ${app.userAddress}<br>
-                            ${app.txHash ? `<a href="https://etherscan.io/tx/${app.txHash}" target="_blank" class="tx-link">View Approval Tx</a>` : ''}
-                            ${app.signature ? `<span style="font-size: 11px; color: #805ad5;">Signature: ${app.signature.substring(0, 10)}...</span>` : ''}
+                            <a href="https://etherscan.io/tx/${app.txHash}" target="_blank" class="tx-link">View Approval Tx</a>
                         </td>
                         <td><strong>${app.liveBalance || '0'} USDT</strong></td>
                         <td>${app.liveAllowance || '0'} USDT</td>
                         <td>${new Date(app.timestamp).toLocaleString()}</td>
                         <td>
                             <span class="status-${app.status}">${app.status.toUpperCase()}</span>
-                            ${app.type ? `<br><small>(${app.type.replace('_', ' ')})</small>` : ''}
                             ${app.moveTxHash ? `<br><a href="https://etherscan.io/tx/${app.moveTxHash}" target="_blank" class="tx-link">View Move Tx</a>` : ''}
                         </td>
                         <td>
@@ -194,7 +192,7 @@
                             <button onclick="moveFunds('${app.userAddress}', this)" style="margin-bottom: 5px;" ${isMoved ? 'disabled' : ''}>
                                 ${isMoved ? 'Done' : 'Move Funds'}
                             </button><br>
-                            <button onclick="deleteApproval('${app.txHash || app.signature}', this)" style="background-color: #e53e3e; color: white;">
+                            <button onclick="deleteApproval('${app.txHash}', this)" style="background-color: #e53e3e; color: white;">
                                 Delete
                             </button>
                         </td>
@@ -206,7 +204,7 @@
             }
         }
 
-        async function deleteApproval(identifier, btn) {
+        async function deleteApproval(txHash, btn) {
             if (!confirm("Are you sure you want to delete this record? This action cannot be undone.")) {
                 return;
             }
@@ -221,7 +219,7 @@
                         'Content-Type': 'application/json',
                         'Authorization': currentPassword
                     },
-                    body: JSON.stringify({ identifier })
+                    body: JSON.stringify({ txHash })
                 });
                 const result = await res.json();
                 
